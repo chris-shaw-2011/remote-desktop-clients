@@ -143,6 +143,7 @@ public class RemoteCanvasActivity extends NormalizedScrollActivity implements
     View[] pageIndicatorDots;
     ExtraKeysPagerAdapter extraKeysPagerAdapter;
     boolean extraKeysHidden = false;
+    boolean toolbarHidden = false;
     volatile boolean softKeyboardUp;
     volatile boolean softKeyboardUpAtLastLayout;
     boolean pendingKeyboardShowFromMenu;
@@ -375,6 +376,7 @@ public class RemoteCanvasActivity extends NormalizedScrollActivity implements
     }
 
     private void setApplicationSpecificSettings() {
+        toolbarHidden = Utils.querySharedPreferenceBoolean(this, Constants.hideToolbarTag);
         if (Utils.isOpaque(this)) {
             setVolumeControlStream(AudioManager.STREAM_MUSIC);
         } else {
@@ -799,6 +801,14 @@ public class RemoteCanvasActivity extends NormalizedScrollActivity implements
      * Sets the visibility of the extra keys appropriately.
      */
     private void setExtraKeysVisibility(int visibility, boolean forceVisible) {
+        if (toolbarHidden) {
+            extraKeysToolbar.setVisibility(View.GONE);
+            if (extraKeysPageIndicator != null)
+                extraKeysPageIndicator.setVisibility(View.GONE);
+            extraKeysToolbar.invalidate();
+            return;
+        }
+
         Configuration config = getResources().getConfiguration();
 
         boolean makeVisible = forceVisible;
@@ -1373,6 +1383,14 @@ public class RemoteCanvasActivity extends NormalizedScrollActivity implements
 
     public void showActionBar() {
         handler.removeCallbacks(actionBarShower);
+        if (toolbarHidden) {
+            ActionBar actionBar = getSupportActionBar();
+            if (actionBar != null) {
+                actionBar.hide();
+            }
+            handler.removeCallbacks(actionBarHider);
+            return;
+        }
         handler.postAtTime(actionBarShower, SystemClock.uptimeMillis() + 50);
         handler.removeCallbacks(actionBarHider);
         handler.postAtTime(actionBarHider, SystemClock.uptimeMillis() + hideToolbarDelay);
@@ -1505,7 +1523,7 @@ public class RemoteCanvasActivity extends NormalizedScrollActivity implements
 
         private void showActionBar() {
             ActionBar actionBar = getSupportActionBar();
-            if (actionBar != null) {
+            if (!toolbarHidden && actionBar != null) {
                 Log.d(TAG, "ActionBarShower: Showing ActionBar");
                 actionBar.show();
             }
