@@ -55,7 +55,8 @@ import com.undatech.opaque.Connection;
 import com.undatech.opaque.input.RemoteKeyboard;
 import com.undatech.remoteClientUi.R;
 
-import net.sqlcipher.database.SQLiteDatabase;
+import net.zetetic.database.sqlcipher.SQLiteDatabase;
+
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Map.Entry;
