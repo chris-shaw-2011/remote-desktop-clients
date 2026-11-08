@@ -1,0 +1,295 @@
+diff --git a/client/Android/Studio/freeRDPCore/src/main/java/com/freerdp/freerdpcore/application/SessionState.java b/client/Android/Studio/freeRDPCore/src/main/java/com/freerdp/freerdpcore/application/SessionState.java
+index 3b03991..2577c73 100644
+--- a/client/Android/Studio/freeRDPCore/src/main/java/com/freerdp/freerdpcore/application/SessionState.java
++++ b/client/Android/Studio/freeRDPCore/src/main/java/com/freerdp/freerdpcore/application/SessionState.java
+@@ -70,11 +70,11 @@ public class SessionState implements Parcelable
+ 	{
+-		if (bookmark != null)
+-		{
+-			LibFreeRDP.setConnectionInfo(context, instance, bookmark);
++		boolean configured = bookmark != null
++		    ? LibFreeRDP.setConnectionInfo(context, instance, bookmark)
++		    : LibFreeRDP.setConnectionInfo(context, instance, openUri);
++		if (!configured) {
++			LibFreeRDP.reportConnectionFailure(instance);
++			return;
+ 		}
+-		else
+-		{
+-			LibFreeRDP.setConnectionInfo(context, instance, openUri);
+-		}
+-		LibFreeRDP.connect(instance);
++		if (!LibFreeRDP.connect(instance))
++			LibFreeRDP.reportConnectionFailure(instance);
+ 	}
+diff --git a/client/Android/Studio/freeRDPCore/src/main/java/com/freerdp/freerdpcore/domain/BookmarkBase.java b/client/Android/Studio/freeRDPCore/src/main/java/com/freerdp/freerdpcore/domain/BookmarkBase.java
+index eeb56a9..271576a 100644
+--- a/client/Android/Studio/freeRDPCore/src/main/java/com/freerdp/freerdpcore/domain/BookmarkBase.java
++++ b/client/Android/Studio/freeRDPCore/src/main/java/com/freerdp/freerdpcore/domain/BookmarkBase.java
+@@ -92,2 +92,7 @@ public class BookmarkBase implements Parcelable, Cloneable
+ 	    };
++	private String rdpFileName;
++
++	public String getRdpFileName() { return rdpFileName; }
++	public void setRdpFileName(String name) { rdpFileName = name; }
++
+ 	protected int type = TYPE_MANUAL;
+@@ -141,2 +146,3 @@ public class BookmarkBase implements Parcelable, Cloneable
+ 		directConnect = (parcel.readInt() == 1);
++		rdpFileName = parcel.readString();
+ 	}
+@@ -305,2 +311,3 @@ public class BookmarkBase implements Parcelable, Cloneable
+ 		ParcelCompat.writeBoolean(out, directConnect);
++		out.writeString(rdpFileName);
+ 	}
+@@ -450,2 +457,5 @@ public class BookmarkBase implements Parcelable, Cloneable
+ 		private boolean h264 = true;
++		private boolean glyphCache = true;
++		public boolean isGlyphCache() { return glyphCache; }
++		public void setGlyphCache(boolean enabled) { glyphCache = enabled; }
+ 		private boolean wallpaper = true;
+@@ -609,2 +619,11 @@ public class BookmarkBase implements Parcelable, Cloneable
+ 		private int scaleDevice = 100;
++		private int monitorCount = 1;
++		public int getMonitorCount() { return monitorCount; }
++		public void setMonitorCount(int count) { monitorCount = Math.max(1, Math.min(16, count)); }
++		public int getDesktopScalePercentage() { return scaleDesktop; }
++		public void setDesktopScalePercentage(int percentage) {
++			scaleDesktop = percentage >= 100 && percentage <= 500 ? percentage : 100;
++			scaleMode = "custom";
++			scaleDevice = 100;
++		}
+ 
+@@ -623,2 +642,3 @@ public class BookmarkBase implements Parcelable, Cloneable
+ 			scaleDevice = parcel.readInt();
++			setMonitorCount(parcel.readInt());
+ 		}
+@@ -821,2 +841,3 @@ public class BookmarkBase implements Parcelable, Cloneable
+ 			out.writeInt(scaleDevice);
++			out.writeInt(monitorCount);
+ 		}
+diff --git a/client/Android/Studio/freeRDPCore/src/main/java/com/freerdp/freerdpcore/services/LibFreeRDP.java b/client/Android/Studio/freeRDPCore/src/main/java/com/freerdp/freerdpcore/services/LibFreeRDP.java
+index 575ce62..254c224 100644
+--- a/client/Android/Studio/freeRDPCore/src/main/java/com/freerdp/freerdpcore/services/LibFreeRDP.java
++++ b/client/Android/Studio/freeRDPCore/src/main/java/com/freerdp/freerdpcore/services/LibFreeRDP.java
+@@ -22,3 +22,2 @@ import androidx.collection.LongSparseArray;
+ import com.freerdp.freerdpcore.domain.BookmarkBase;
+-import com.freerdp.freerdpcore.presentation.ApplicationSettingsActivity;
+ 
+@@ -36,3 +35,4 @@ public class LibFreeRDP
+ 	private static EventListener listener;
+-	private static boolean mHasH264 = false;
++	private static final BoundedCapabilityProbe H264_PROBE =
++	    new BoundedCapabilityProbe(LibFreeRDP::freerdp_has_h264, 1000);
+ 	private static boolean mHasCameraRedirection = false;
+@@ -116,15 +116,7 @@ public class LibFreeRDP
+ 
+-			if (major > 2)
+-				mHasH264 = freerdp_has_h264();
+-			else if (minor > 5)
+-				mHasH264 = freerdp_has_h264();
+-			else if ((minor == 5) && (patch >= 1))
+-				mHasH264 = freerdp_has_h264();
+-			else
+-				throw new RuntimeException("APK broken: native library version " + version +
+-				                           " does not meet requirements!");
++			if (major != 3)
++				throw new RuntimeException("APK broken: expected FreeRDP 3, got " + version);
+ 			mHasCameraRedirection = freerdp_has_camera_redirection();
+-			Log.i(TAG, "Successfully loaded native library. H264 is " +
+-			               (mHasH264 ? "supported" : "not available") + ", camera redirection is " +
+-			               (mHasCameraRedirection ? "supported" : "not available"));
++			Log.i(TAG, "Successfully loaded native library. Camera redirection is " +
++			    (mHasCameraRedirection ? "supported" : "not available"));
+ 		}
+@@ -139,3 +131,3 @@ public class LibFreeRDP
+ 	{
+-		return mHasH264;
++		return H264_PROBE.get();
+ 	}
+@@ -174,8 +166,13 @@ public class LibFreeRDP
+ 
++	private static native boolean freerdp_update_graphics_region(long inst, Bitmap bitmap,
++	    int sourceX, int sourceY, int destinationX, int destinationY, int width, int height);
++
++	private static native boolean freerdp_set_monitor_layout(long inst, int count, int width, int height);
++
+ 	private static native boolean freerdp_send_cursor_event(long inst, int x, int y, int flags);
+ 
+-	private static native boolean freerdp_send_key_event(long inst, int keycode, boolean down);
++	private static native boolean freerdp_send_key_event(long inst, int keycode, boolean down, boolean repeat);
+ 
+ 	private static native boolean freerdp_send_unicodekey_event(long inst, int keycode,
+-	                                                            boolean down);
++	                                                            boolean down, boolean repeat);
+ 
+@@ -282,5 +279,8 @@ public class LibFreeRDP
+ 		args.add(TAG);
++		if (bookmark.getRdpFileName() != null && !bookmark.getRdpFileName().isEmpty()) {
++			args.add(bookmark.getRdpFileName());
++		}
+ 		args.add("/gdi:sw");
+ 
+-		final String clientName = ApplicationSettingsActivity.getClientName(context);
++		final String clientName = android.os.Build.MODEL;
+ 		if (!clientName.isEmpty())
+@@ -298,4 +298,4 @@ public class LibFreeRDP
+ 
+-		args.add("/v:" + hostname);
+-		args.add("/port:" + port);
++		if (!hostname.isEmpty()) args.add("/v:" + hostname);
++		if (port > 0) args.add("/port:" + port);
+ 
+@@ -347,2 +347,4 @@ public class LibFreeRDP
+ 		                       screenSettings.getHeight()));
++		if (screenSettings.getMonitorCount() > 1) args.add("/multimon");
++		else if (screenSettings.isAutomatic()) args.add("/dynamic-resolution");
+ 		args.add("/bpp:" + screenSettings.getColors());
+@@ -376,3 +378,3 @@ public class LibFreeRDP
+ 			case 3: // NLA
+-				args.add("/sec:nla");
++				args.add("/sec:nla:on,ext:on,tls:off,rdp:off,aad:off");
+ 				break;
+@@ -396,2 +398,3 @@ public class LibFreeRDP
+ 		BookmarkBase.PerformanceFlags flags = bookmark.getActivePerformanceFlags();
++		final boolean hasH264 = flags.getH264() && hasH264Support();
+ 		if (flags.getRemoteFX())
+@@ -401,5 +404,5 @@ public class LibFreeRDP
+ 
+-		if (flags.getGfx())
++		if (flags.getGfx() || (flags.getH264() && hasH264))
+ 		{
+-			if (flags.getH264() && mHasH264)
++			if (flags.getH264() && hasH264)
+ 			{
+@@ -409,3 +412,3 @@ public class LibFreeRDP
+ 			{
+-				args.add("/gfx");
++				args.add(flags.getRemoteFX() ? "/gfx:RFX,progressive" : "/gfx:progressive");
+ 			}
+@@ -419,2 +422,4 @@ public class LibFreeRDP
+ 		args.add(addFlag("aero", flags.getDesktopComposition()));
++		args.add("/cache:glyph:" + (flags.isGlyphCache() ? "on" : "off"));
++		args.add("+relax-order-checks");
+ 
+@@ -439,4 +444,4 @@ public class LibFreeRDP
+ 		{
+-			String path = android.os.Environment.getExternalStorageDirectory().getPath();
+-			args.add("/drive:sdcard," + path);
++			File directory = context.getExternalFilesDir(null);
++			if (directory != null) args.add("/drive:sdcard," + directory.getPath());
+ 		}
+@@ -487,3 +492,3 @@ public class LibFreeRDP
+ 		{
+-			args.add("/sound");
++			args.add("/sound:sys:opensles,latency:150");
+ 		}
+@@ -500,15 +505,8 @@ public class LibFreeRDP
+ 
+-		if (ApplicationSettingsActivity.getAutoReconnect(context))
+-		{
+-			args.add("/auto-reconnect");
+-		}
+ 
+-		args.add("/kbd:unicode:on");
+-		if (ApplicationSettingsActivity.getAcceptAllCertificates(context))
+-		{
+-			args.add("/cert:ignore");
+-		}
+ 		args.add("/log-level:" + debug.getDebugLevel());
+ 		String[] arrayArgs = args.toArray(new String[0]);
+-		return freerdp_parse_arguments(inst, arrayArgs);
++		if (!freerdp_parse_arguments(inst, arrayArgs)) return false;
++		return screenSettings.getMonitorCount() == 1 || freerdp_set_monitor_layout(inst,
++		    screenSettings.getMonitorCount(), screenSettings.getWidth(), screenSettings.getHeight());
+ 	}
+@@ -526,3 +524,3 @@ public class LibFreeRDP
+ 
+-		final String clientName = ApplicationSettingsActivity.getClientName(context);
++		final String clientName = android.os.Build.MODEL;
+ 		if (!clientName.isEmpty())
+@@ -570,5 +568,5 @@ public class LibFreeRDP
+ 					// Special for sdcard redirect
+-					final String path =
+-					    android.os.Environment.getExternalStorageDirectory().getPath();
+-					value = "sdcard," + path;
++					File directory = context.getExternalFilesDir(null);
++					if (directory == null) return false;
++					value = "sdcard," + directory.getPath();
+ 				}
+@@ -611,3 +609,3 @@ public class LibFreeRDP
+ 	{
+-		return freerdp_send_key_event(inst, keycode, down);
++		return freerdp_send_key_event(inst, keycode, down, false);
+ 	}
+@@ -616,3 +614,27 @@ public class LibFreeRDP
+ 	{
+-		return freerdp_send_unicodekey_event(inst, keycode, down);
++		return freerdp_send_unicodekey_event(inst, keycode, down, false);
++	}
++
++	public static boolean updateGraphicsRegion(long inst, Bitmap bitmap, int sourceX, int sourceY,
++	    int destinationX, int destinationY, int width, int height) {
++		return freerdp_update_graphics_region(inst, bitmap, sourceX, sourceY,
++		    destinationX, destinationY, width, height);
++	}
++
++	public static boolean sendKeyEvent(long inst, int keycode, boolean down, boolean repeat) {
++		return freerdp_send_key_event(inst, keycode, down, repeat);
++	}
++
++	public static boolean sendUnicodeKeyEvent(long inst, int keycode, boolean down, boolean repeat) {
++		return freerdp_send_unicodekey_event(inst, keycode, down, repeat);
++	}
++
++	public static boolean sendResizeEvent(long inst, int width, int height) {
++		return freerdp_send_monitor_layout(inst, width, height);
++	}
++
++	public static void reportConnectionFailure(long inst) {
++		OnConnectionFailure(inst);
++		OnDisconnecting(inst);
++		OnDisconnected(inst);
+ 	}
+@@ -936,3 +958,3 @@ public class LibFreeRDP
+ 
+-		void OnReconnecting();
++		default void OnReconnecting() {}
+ 
+@@ -951,3 +973,3 @@ public class LibFreeRDP
+ 
+-		boolean OnExperimentalFeature(int feature);
++		default boolean OnExperimentalFeature(int feature) { return false; }
+ 
+@@ -959,21 +981,21 @@ public class LibFreeRDP
+ 
+-		void OnRemoteClipboardImageChanged(byte[] data);
++		default void OnRemoteClipboardImageChanged(byte[] data) {}
+ 
+-		void OnPointerSet(int[] pixels, int width, int height, int hotX, int hotY);
++		default void OnPointerSet(int[] pixels, int width, int height, int hotX, int hotY) {}
+ 
+-		void OnPointerSetNull();
++		default void OnPointerSetNull() {}
+ 
+-		void OnPointerSetDefault();
++		default void OnPointerSetDefault() {}
+ 
+-		void OnRailWindowUpdate(long windowId, int width, int height, int[] pixels);
++		default void OnRailWindowUpdate(long windowId, int width, int height, int[] pixels) {}
+ 
+-		void OnRailWindowMove(long windowId, int x, int y, int w, int h);
++		default void OnRailWindowMove(long windowId, int x, int y, int w, int h) {}
+ 
+-		void OnRailWindowHide(long windowId);
++		default void OnRailWindowHide(long windowId) {}
+ 
+-		void OnRailWindowDestroy(long windowId);
++		default void OnRailWindowDestroy(long windowId) {}
+ 
+-		void OnRailSessionEnd();
++		default void OnRailSessionEnd() {}
+ 
+-		void OnRailMonitoredDesktop(long[] windowIds, long activeWindowId);
++		default void OnRailMonitoredDesktop(long[] windowIds, long activeWindowId) {}
+ 	}

@@ -1,0 +1,15 @@
+--- a/libfreerdp/codec/h264_mediacodec.c
++++ b/libfreerdp/codec/h264_mediacodec.c
+@@ -40,3 +40,7 @@
+ 
++/* AMEDIACODEC_BUFFER_FLAG_KEY_FRAME is exposed only by newer NDK headers.
++ * MediaCodec has always reported key/sync frames using buffer flag bit 0. */
++static const uint32_t MEDIACODEC_BUFFER_FLAG_KEY_FRAME = 1u;
++
+ static const char* CODEC_NAME = "video/avc";
+
+@@ -862,3 +866,3 @@
+ 
+-			const BOOL isKeyFrame = (info.flags & AMEDIACODEC_BUFFER_FLAG_KEY_FRAME) != 0;
++			const BOOL isKeyFrame = (info.flags & MEDIACODEC_BUFFER_FLAG_KEY_FRAME) != 0;
+ 			const BOOL prependSps = isKeyFrame && sys->spsPpsData && sys->spsPpsSize > 0 &&

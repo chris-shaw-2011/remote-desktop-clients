@@ -1,0 +1,80 @@
+--- a/cmake/DepVersions.cmake
++++ b/cmake/DepVersions.cmake
+@@ -1,3 +1,3 @@
+-set(OPENSSL_VERSION "openssl-4.0.1")
+-set(OPENSSL_HASH "SHA256=2db3f3a0d6ea4b59e1f094ace2c8cd536dffb87cdc39084c5afa1e6f7f37dd09")
++set(OPENSSL_VERSION "${FREERDP_OPENSSL_VERSION}")
++set(OPENSSL_HASH "${FREERDP_OPENSSL_HASH}")
+ 
+@@ -23,3 +23,3 @@
+ 
+-set(FFMPEG_VERSION "n8.1")
+-set(FFMPEG_HASH "SHA256=dd308201bb1239a1b73185f80c6b4121f4efdfa424a009ce544fd00bf736bb2e")
++set(FFMPEG_VERSION "${FREERDP_FFMPEG_VERSION}")
++set(FFMPEG_HASH "${FREERDP_FFMPEG_HASH}")
+--- a/client/Android/cmake/ExternalDeps.cmake
++++ b/client/Android/cmake/ExternalDeps.cmake
+@@ -3,3 +3,3 @@
+ # FREERDP_EXTERNAL_PATH points here; FreeRDP appends /${ANDROID_ABI}/ internally
+-set(DEPS_EXTERNAL_ROOT "${CMAKE_CURRENT_LIST_DIR}/../Studio/freeRDPCore/src/main/jniLibs")
++set(DEPS_EXTERNAL_ROOT "${FREERDP_DEPENDENCY_PREFIX}")
+ 
+@@ -24,2 +24,3 @@
+     -DCMAKE_BUILD_TYPE:STRING=${CMAKE_BUILD_TYPE}
++    -DCMAKE_SHARED_LINKER_FLAGS:STRING=-Wl,-z,max-page-size=16384
+     -DCMAKE_MAKE_PROGRAM:FILEPATH=${CMAKE_MAKE_PROGRAM}
+--- a/client/Android/cmake/ExternalOpenSSL.cmake
++++ b/client/Android/cmake/ExternalOpenSSL.cmake
+@@ -25,3 +25,3 @@
+   BINARY_DIR ${CMAKE_BINARY_DIR}/external/openssl
+-  URL https://github.com/openssl/openssl/releases/download/${OPENSSL_VERSION}/${OPENSSL_VERSION}.tar.gz
++  URL ${FREERDP_OPENSSL_URL}
+   URL_HASH ${OPENSSL_HASH}
+@@ -30,10 +30,9 @@
+     ${CMAKE_COMMAND} -E env PATH=${NDK_TOOLCHAIN_BIN}:$ENV{PATH} ANDROID_NDK=${NDK_ROOT} ANDROID_NDK_ROOT=${NDK_ROOT}
+-    ANDROID_NDK_HOME=${NDK_ROOT} CC=clang perl <SOURCE_DIR>/Configure ${OSSL_ARCH} shared no-tests no-apps no-docs
++    ANDROID_NDK_HOME=${NDK_ROOT} CC=clang perl <SOURCE_DIR>/Configure ${OSSL_ARCH} shared no-module no-tests no-apps no-docs -Wl,-z,max-page-size=16384
+     -U__ANDROID_API__ -D__ANDROID_API__=${NDK_API_LEVEL} --prefix=${DEPS_INSTALL_DIR} --libdir=${CMAKE_INSTALL_LIBDIR}
+   BUILD_COMMAND ${CMAKE_COMMAND} -E env PATH=${NDK_TOOLCHAIN_BIN}:$ENV{PATH} ANDROID_NDK=${NDK_ROOT}
+-                ANDROID_NDK_ROOT=${NDK_ROOT} ANDROID_NDK_HOME=${NDK_ROOT} make -j SHLIB_EXT=.so build_libs
++                ANDROID_NDK_ROOT=${NDK_ROOT} ANDROID_NDK_HOME=${NDK_ROOT} make -j${FREERDP_BUILD_JOBS} SHLIB_EXT=.so build_libs
+   INSTALL_COMMAND
+     ${CMAKE_COMMAND} -E env PATH=${NDK_TOOLCHAIN_BIN}:$ENV{PATH} ANDROID_NDK=${NDK_ROOT} ANDROID_NDK_ROOT=${NDK_ROOT}
+-    ANDROID_NDK_HOME=${NDK_ROOT} make -j SHLIB_EXT=.so install_sw && ${CMAKE_COMMAND} -E copy_directory
+-    ${DEPS_INSTALL_DIR}/${CMAKE_INSTALL_LIBDIR}/ossl-modules ${DEPS_INSTALL_DIR}/${CMAKE_INSTALL_LIBDIR}
++    ANDROID_NDK_HOME=${NDK_ROOT} make -j${FREERDP_BUILD_JOBS} SHLIB_EXT=.so install_sw
+ )
+--- a/client/Android/cmake/ExternalFFmpeg.cmake
++++ b/client/Android/cmake/ExternalFFmpeg.cmake
+@@ -66,3 +66,3 @@
+   BINARY_DIR ${CMAKE_BINARY_DIR}/external/ffmpeg
+-  URL https://github.com/FFmpeg/FFmpeg/archive/refs/tags/${FFMPEG_VERSION}.tar.gz
++  URL ${FREERDP_FFMPEG_URL}
+   URL_HASH ${FFMPEG_HASH}
+@@ -75,7 +75,7 @@
+     --pkg-config=${PKG_CONFIG_EXECUTABLE} --sysroot=${NDK_SYSROOT} --arch=${FFMPEG_ARCH} ${FFMPEG_CPU}
+-    --extra-ldflags="${FFMPEG_LDFLAGS}" ${FFMPEG_EXTRA_ARGS} --target-os=android --enable-cross-compile --enable-pic
+-    --enable-lto --enable-jni --enable-mediacodec --enable-shared --disable-static --disable-programs --disable-doc
++    --extra-ldflags=${FFMPEG_LDFLAGS}\ -Wl,-z,max-page-size=16384 ${FFMPEG_EXTRA_ARGS} --target-os=android --enable-cross-compile --enable-pic
++    --enable-lto --enable-jni --enable-mediacodec --enable-shared --disable-static --disable-programs --disable-doc --disable-avdevice --disable-avfilter --disable-avformat --disable-network
+     --prefix=${DEPS_INSTALL_DIR} --libdir=${DEPS_INSTALL_DIR}/${CMAKE_INSTALL_LIBDIR}
+-  BUILD_COMMAND ${CMAKE_COMMAND} -E env "PATH=${NDK_TOOLCHAIN_BIN}:$ENV{PATH}" make -j
+-  INSTALL_COMMAND ${CMAKE_COMMAND} -E env "PATH=${NDK_TOOLCHAIN_BIN}:$ENV{PATH}" make -j install
++  BUILD_COMMAND ${CMAKE_COMMAND} -E env "PATH=${NDK_TOOLCHAIN_BIN}:$ENV{PATH}" make -j${FREERDP_BUILD_JOBS}
++  INSTALL_COMMAND ${CMAKE_COMMAND} -E env "PATH=${NDK_TOOLCHAIN_BIN}:$ENV{PATH}" make -j${FREERDP_BUILD_JOBS} install
+ )
+--- a/client/Android/cmake/ExternalFreeRDP.cmake
++++ b/client/Android/cmake/ExternalFreeRDP.cmake
+@@ -41,5 +41,10 @@
+     # Printer channel
+-    -DCHANNEL_PRINTER_CLIENT:BOOL=ON
++    -DCHANNEL_PRINTER_CLIENT:BOOL=OFF
+     # Camera redirection (Android NDK Camera2 HAL)
+-    -DCHANNEL_RDPECAM_CLIENT:BOOL=ON
++    -DCHANNEL_RDPECAM_CLIENT:BOOL=OFF
++    -DWITH_AAUDIO:BOOL=OFF
++    -DWITH_OPENSLES:BOOL=ON
++    -DWITH_FUSE:BOOL=OFF
++    -DWITH_JSON_DISABLED:BOOL=ON
++    -DWITH_AAD:BOOL=OFF
+     -DWITH_VERBOSE_WINPR_ASSERT:BOOL=OFF
