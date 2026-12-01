@@ -87,6 +87,10 @@ repositories {
 
 tasks.withType(Test).configureEach {
     // Tests read this SPICE layout generator input directly, so changes to it must rerun them.
-    inputs.file('layouts/common_keycodes.in')
+    if (providers.gradleProperty('ardpOnly').isPresent()) {
+        exclude '**/SpiceLayoutMapsTest.class'
+    } else {
+        inputs.file('layouts/common_keycodes.in')
+    }
     inputs.file('src/main/assets/custom_vnc_client.yaml-EXAMPLE')
 }
