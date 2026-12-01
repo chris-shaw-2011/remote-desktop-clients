@@ -92,22 +92,30 @@ jobs:
 
       - uses: ./.github/actions/prepare-ardp
 
-      - name: Build all release APKs and run JVM tests
-        run: ./gradlew --no-daemon --stacktrace --max-workers=4 assembleRelease test
+      - name: Build the aRDP ARM64 APK and run aRDP JVM tests
+        run: ./gradlew --no-daemon --stacktrace --max-workers=4 -PardpOnly :aRDP-app:assembleRelease test
+
+      - name: Check for aRDP instrumentation tests
+        id: android-tests
+        run: |
+          present=$(python3 .github/scripts/upgrade-dependencies.py --has-android-tests)
+          echo "present=$present" >> "$GITHUB_OUTPUT"
 
       - name: Enable emulator access to KVM
+        if: steps.android-tests.outputs.present == 'true'
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' |
             sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
-      - name: Run Android instrumentation tests
+      - name: Run aRDP Android instrumentation tests
+        if: steps.android-tests.outputs.present == 'true'
         uses: ReactiveCircus/android-emulator-runner@4c44018e59b437e86cdfc41da381398f93ed8808 # v2
         with:
           api-level: 35
           arch: x86_64
-          script: ./gradlew --no-daemon --stacktrace --max-workers=4 connectedDebugAndroidTest
+          script: ./gradlew --no-daemon --stacktrace --max-workers=4 -PardpOnly connectedDebugAndroidTest
 
   publish:
     needs: [propose, verify]
