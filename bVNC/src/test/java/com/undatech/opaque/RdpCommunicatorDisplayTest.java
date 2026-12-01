@@ -1,9 +1,13 @@
 package com.undatech.opaque;
 
 import static org.junit.Assert.assertEquals;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
+import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -50,5 +54,38 @@ public class RdpCommunicatorDisplayTest {
         verify(viewable).reallocateDrawable(1920, 1080);
         verify(handler, never()).sendEmptyMessage(RemoteClientLibConstants.REINIT_SESSION);
         verifyNoInteractions(connection);
+    }
+
+    @Test
+    public void resizeUsesTheHostMonitorRectanglesForDrawablesAndInput() {
+        RdpCommunicator communicator = mock(RdpCommunicator.class, CALLS_REAL_METHODS);
+        SessionState session = mock(SessionState.class);
+        when(session.getBookmark()).thenReturn(new BookmarkBase());
+        ReflectionHelpers.setField(communicator, "session", session);
+        ReflectionHelpers.setField(communicator, "monitorCount", 2);
+        ReflectionHelpers.setField(communicator, "monitorTargets", new HashMap<>());
+        Handler handler = mock(Handler.class);
+        Viewable first = mock(Viewable.class);
+        Viewable second = mock(Viewable.class);
+        communicator.attachMonitor(0, handler, first);
+        communicator.attachMonitor(1, handler, second);
+        HashMap<?, ?> targets = ReflectionHelpers.getField(communicator, "monitorTargets");
+        ReflectionHelpers.setField(targets.get(0), "ready", true);
+        ReflectionHelpers.setField(targets.get(1), "ready", true);
+        doNothing().when(communicator)
+                .writePointerEvent(anyInt(), anyInt(), anyInt(), anyInt(), anyBoolean());
+
+        communicator.OnSettingsChanged(3200, 900, 32);
+        communicator.OnMonitorLayout(new int[] {0, 0, 1600, 900, 1600, 0, 856, 700});
+        assertEquals(1600, communicator.getMonitor(1).width());
+        communicator.OnGraphicsResize(2456, 900, 32);
+
+        verify(first, times(2)).reallocateDrawable(1600, 900);
+        verify(second).reallocateDrawable(856, 700);
+        RdpMonitorConnection secondMonitor = new RdpMonitorConnection(communicator, 1, second);
+        assertEquals(856, secondMonitor.framebufferWidth());
+        assertEquals(700, secondMonitor.framebufferHeight());
+        secondMonitor.writePointerEvent(100, 50, 0, 0, false);
+        verify(communicator).writePointerEvent(1700, 50, 0, 0, false);
     }
 }
