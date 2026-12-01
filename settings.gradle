@@ -1,18 +1,10 @@
 plugins {
     id 'org.gradle.toolchains.foojay-resolver-convention' version '0.10.0'
 }
-include ':freeRDPCore'
+include ':aRDP-app', ':bVNC', ':pubkeyGenerator', ':remoteClientLib', ':common', ':freeRDPCore'
 project(':freeRDPCore').projectDir = file('freerdp-client')
-include ':pubkeyGenerator'
-include ':bVNC'
-include ':bVNC-app'
-include ':freebVNC-app'
-include ':aRDP-app'
-include ':questAdbHelper-app'
-include ':freeaRDP-app'
-include ':aSPICE-app'
-include ':freeaSPICE-app'
-include ':CustomVnc-app'
-include ':remoteClientLib'
-include ':Opaque-app'
-include ':common'
+
+if (!providers.gradleProperty('ardpOnly').isPresent()) {
+    include ':bVNC-app', ':freebVNC-app', ':questAdbHelper-app', ':freeaRDP-app',
+            ':aSPICE-app', ':freeaSPICE-app', ':CustomVnc-app', ':Opaque-app'
+}
