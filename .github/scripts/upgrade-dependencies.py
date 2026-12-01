@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 import tempfile
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
@@ -108,9 +109,31 @@ def version_location(path, match, files):
     raise ValueError(f"{path}: no version assignment found for {value}")
 
 
+def ardp_gradle_files():
+    settings = Path("settings.gradle")
+    build = Path("build.gradle")
+    files = {path: path.read_text() for path in (settings, build)}
+    project_dirs = dict(re.findall(
+        r"""project\(['"]:([^'"]+)['"]\)\.projectDir\s*=\s*file\(['"]([^'"]+)['"]\)""",
+        files[settings],
+    ))
+    project_dependency = re.compile(r"""\bproject\(\s*(?:path:\s*)?['"]:([^'"]+)['"]""")
+    pending = ["aRDP-app"]
+    while pending:
+        project = pending.pop()
+        directory = Path(project_dirs.get(project, project.replace(":", "/")))
+        path = directory / "build.gradle"
+        if not path.is_file():
+            path = directory / "build.gradle.kts"
+        if path in files:
+            continue
+        files[path] = path.read_text()
+        pending.extend(project_dependency.findall(files[path]))
+    return files
+
+
 def gradle_updates(upgrades):
-    paths = subprocess.check_output(["git", "ls-files", "*.gradle", "*.gradle.kts"], text=True)
-    files = {Path(path): Path(path).read_text() for path in paths.splitlines()}
+    files = ardp_gradle_files()
     pins = {}
     for path, source in files.items():
         # Preserve offsets for replacements while ignoring commented-out declarations.
@@ -314,4 +337,14 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    if sys.argv[1:] == ["--has-android-tests"]:
+        project_dirs = {path.parent for path in ardp_gradle_files() if path.parent != Path(".")}
+        has_tests = any(
+            source.is_file()
+            for project in project_dirs
+            for source in (project / "src/androidTest").rglob("*")
+            if source.suffix in {".java", ".kt"}
+        )
+        print(str(has_tests).lower())
+    else:
+        main()
