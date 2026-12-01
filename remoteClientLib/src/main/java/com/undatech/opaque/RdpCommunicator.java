@@ -20,6 +20,7 @@ import org.apache.commons.validator.routines.InetAddressValidator;
 
 import java.io.File;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
@@ -52,12 +53,15 @@ public class RdpCommunicator extends RfbConnectable implements RdpKeyboardMapper
     private final String monitorGroupId;
     private final int monitorCount;
     private boolean connectionStarted;
+    private RdpMonitorLayout.Monitor[] monitorLayout;
+    private RdpMonitorLayout.Monitor[] pendingMonitorLayout;
+    private int[] lastRequestedMonitorSizes;
     private int framebufferWidth;
     private int framebufferHeight;
     private volatile SessionState session;
     private final BookmarkBase bookmark;
     private final Context context;
-    private boolean isInNormalProtocol = false;
+    private volatile boolean isInNormalProtocol = false;
     // This variable indicates whether or not the user has accepted an untrusted
     // security certificate. Used to control progress while the dialog asking the user
     // to confirm the authenticity of a certificate is displayed.
@@ -158,16 +162,19 @@ public class RdpCommunicator extends RfbConnectable implements RdpKeyboardMapper
         target.ready = true;
         if (framebufferWidth > 0 && framebufferHeight > 0) {
             target.handler.sendEmptyMessage(RemoteClientLibConstants.GRAPHICS_SETTINGS_RECEIVED);
-            targetViewable.reallocateDrawable(getMonitorWidth(), framebufferHeight);
+            RdpMonitorLayout.Monitor monitor = getMonitor(index);
+            targetViewable.reallocateDrawable(monitor.width(), monitor.height());
             Bitmap bitmap = targetViewable.getBitmap();
             if (isInNormalProtocol && session != null && bitmap != null) {
                 LibFreeRDP.updateGraphicsRegion(session.getInstance(), bitmap,
-                        RdpMonitorLayout.monitorOriginX(index, getMonitorWidth()), 0,
-                        0, 0, getMonitorWidth(), framebufferHeight);
-                targetViewable.reDraw(0, 0, getMonitorWidth(), framebufferHeight);
+                        monitor.x(), monitor.y(), 0, 0, monitor.width(), monitor.height());
+                targetViewable.reDraw(0, 0, monitor.width(), monitor.height());
                 target.receivedFirstFrame = true;
                 target.handler.sendEmptyMessage(RemoteClientLibConstants.GRAPHICS_FIRST_FRAME_RECEIVED);
             }
+        }
+        if (monitorCount > 1) {
+            requestMonitorLayout();
         }
     }
 
@@ -188,8 +195,20 @@ public class RdpCommunicator extends RfbConnectable implements RdpKeyboardMapper
         }
     }
 
-    public int getMonitorWidth() {
-        return Math.max(1, framebufferWidth() / monitorCount);
+    synchronized RdpMonitorLayout.Monitor getMonitor(int index) {
+        if (monitorLayout != null) {
+            return monitorLayout[index];
+        }
+        int width = Math.max(1, framebufferWidth / monitorCount);
+        return new RdpMonitorLayout.Monitor(index * width, 0, width, Math.max(1, framebufferHeight));
+    }
+
+    synchronized void writeMonitorPointerEvent(int index, int x, int y, int metaState,
+                                               int pointerMask, boolean relative) {
+        RdpMonitorLayout.Monitor monitor = getMonitor(index);
+        int localX = Math.max(0, Math.min(x, monitor.width() - 1));
+        int localY = Math.max(0, Math.min(y, monitor.height() - 1));
+        writePointerEvent(monitor.x() + localX, monitor.y() + localY, metaState, pointerMask, relative);
     }
 
     private synchronized List<MonitorTarget> getMonitorTargets() {
@@ -542,9 +561,49 @@ public class RdpCommunicator extends RfbConnectable implements RdpKeyboardMapper
     }
 
     @Override
-    public void requestResolution(int x, int y) {
-        if (monitorCount == 1 && isInNormalProtocol && connection.isRequestingNewDisplayResolution()) {
-            LibFreeRDP.sendResizeEvent(session.getInstance(), x, y);
+    public synchronized void requestResolution(int x, int y) {
+        SessionState currentSession = session;
+        if (currentSession != null && !disconnectRequested && isInNormalProtocol &&
+                connection.isRequestingNewDisplayResolution()) {
+            LibFreeRDP.sendResizeEvent(currentSession.getInstance(), x, y);
+        }
+    }
+
+    synchronized void requestMonitorLayout() {
+        SessionState currentSession = session;
+        if (monitorCount <= 1 || currentSession == null || disconnectRequested ||
+                !isInNormalProtocol || !connection.isRequestingNewDisplayResolution()) {
+            return;
+        }
+
+        int[] sizes = new int[monitorCount * 2];
+        boolean changed = false;
+        for (int i = 0; i < monitorCount; i++) {
+            MonitorTarget target = monitorTargets.get(i);
+            RdpMonitorLayout.Monitor monitor = getMonitor(i);
+            Viewable view = target != null && target.ready ? target.viewable : null;
+            int width = view == null ? 0 : view.getWidth() & ~1;
+            int height = view == null ? 0 : view.getHeight() & ~1;
+            sizes[2 * i] = width > 0 ? width : monitor.width();
+            sizes[2 * i + 1] = height > 0 ? height : monitor.height();
+            changed |= sizes[2 * i] != monitor.width() || sizes[2 * i + 1] != monitor.height();
+        }
+        boolean newRequest = lastRequestedMonitorSizes == null
+                ? changed : !Arrays.equals(sizes, lastRequestedMonitorSizes);
+        if (newRequest && LibFreeRDP.sendMonitorLayout(currentSession.getInstance(), sizes)) {
+            lastRequestedMonitorSizes = sizes;
+        }
+    }
+
+    @Override
+    public synchronized void OnDisplayControlReady() {
+        lastRequestedMonitorSizes = null;
+        postMonitorLayoutRequest();
+    }
+
+    private void postMonitorLayoutRequest() {
+        if (monitorCount > 1) {
+            getActiveHandler().post(this::requestMonitorLayout);
         }
     }
 
@@ -615,6 +674,9 @@ public class RdpCommunicator extends RfbConnectable implements RdpKeyboardMapper
         screenSettings.setDesktopScalePercentage(desktopScalePercentage);
         screenSettings.setMonitorCount(monitorCount);
         updateScreenSettings(remoteWidth, remoteHeight, colors);
+        monitorLayout = null;
+        pendingMonitorLayout = null;
+        lastRequestedMonitorSizes = null;
         framebufferWidth = remoteWidth * monitorCount;
         framebufferHeight = remoteHeight;
 
@@ -679,6 +741,7 @@ public class RdpCommunicator extends RfbConnectable implements RdpKeyboardMapper
         reattemptWithoutCredentials = false;
         authenticationAttempted = false;
         myself.setIsInNormalProtocol(true);
+        postMonitorLayoutRequest();
     }
 
     @Override
@@ -740,13 +803,10 @@ public class RdpCommunicator extends RfbConnectable implements RdpKeyboardMapper
     }
 
     @Override
-    public void OnSettingsChanged(int width, int height, int bpp) {
+    public synchronized void OnSettingsChanged(int width, int height, int bpp) {
         Log.d(TAG, "OnSettingsChanged called, wxh: " + width + "x" + height);
-        framebufferWidth = width;
-        framebufferHeight = height;
         sendEmptyMessageToAll(RemoteClientLibConstants.GRAPHICS_SETTINGS_RECEIVED);
-        updateScreenSettings(width / monitorCount, height, bpp);
-        reallocateMonitorDrawables(width / monitorCount, height);
+        applyDesktopSize(width, height, bpp);
     }
 
     private void updateScreenSettings(int width, int height, int bpp) {
@@ -867,11 +927,9 @@ public class RdpCommunicator extends RfbConnectable implements RdpKeyboardMapper
         if (session == null) {
             return;
         }
-        int monitorWidth = getMonitorWidth();
         synchronized (this) {
             for (Map.Entry<Integer, MonitorTarget> entry : monitorTargets.entrySet()) {
-                RdpMonitorLayout.Region region = RdpMonitorLayout.intersect(
-                        x, y, width, height, entry.getKey(), monitorWidth);
+                RdpMonitorLayout.Region region = getMonitor(entry.getKey()).intersect(x, y, width, height);
                 if (region == null) {
                     continue;
                 }
@@ -897,18 +955,51 @@ public class RdpCommunicator extends RfbConnectable implements RdpKeyboardMapper
     }
 
     @Override
-    public void OnGraphicsResize(int width, int height, int bpp) {
-        Log.d(TAG, "OnGraphicsResize called " + width + "x" + height + ", bpp:" + bpp);
-        framebufferWidth = width;
-        framebufferHeight = height;
-        updateScreenSettings(width / monitorCount, height, bpp);
-        reallocateMonitorDrawables(width / monitorCount, height);
+    public synchronized void OnMonitorLayout(int[] rectangles) {
+        if (monitorCount <= 1) {
+            return;
+        }
+        pendingMonitorLayout = RdpMonitorLayout.fromServer(rectangles, monitorCount);
+        if (RdpMonitorLayout.matchesDesktop(pendingMonitorLayout, framebufferWidth, framebufferHeight)) {
+            boolean changed = !Arrays.equals(monitorLayout, pendingMonitorLayout);
+            applyMonitorLayout();
+            if (changed) {
+                reallocateMonitorDrawables();
+            }
+        }
     }
 
-    private void reallocateMonitorDrawables(int width, int height) {
-        for (MonitorTarget target : getMonitorTargets()) {
+    @Override
+    public synchronized void OnGraphicsResize(int width, int height, int bpp) {
+        Log.d(TAG, "OnGraphicsResize called " + width + "x" + height + ", bpp:" + bpp);
+        applyDesktopSize(width, height, bpp);
+    }
+
+    private void applyDesktopSize(int width, int height, int bpp) {
+        framebufferWidth = width;
+        framebufferHeight = height;
+        if (RdpMonitorLayout.matchesDesktop(pendingMonitorLayout, width, height)) {
+            applyMonitorLayout();
+        } else if (!RdpMonitorLayout.matchesDesktop(monitorLayout, width, height)) {
+            monitorLayout = null;
+        }
+        RdpMonitorLayout.Monitor primary = getMonitor(0);
+        updateScreenSettings(primary.width(), primary.height(), bpp);
+        reallocateMonitorDrawables();
+    }
+
+    private void applyMonitorLayout() {
+        monitorLayout = pendingMonitorLayout;
+        pendingMonitorLayout = null;
+        Log.i(TAG, "Host monitor layout: " + Arrays.toString(monitorLayout));
+    }
+
+    private void reallocateMonitorDrawables() {
+        for (Map.Entry<Integer, MonitorTarget> entry : monitorTargets.entrySet()) {
+            MonitorTarget target = entry.getValue();
             if (target.ready) {
-                target.viewable.reallocateDrawable(width, height);
+                RdpMonitorLayout.Monitor monitor = getMonitor(entry.getKey());
+                target.viewable.reallocateDrawable(monitor.width(), monitor.height());
             }
         }
     }
