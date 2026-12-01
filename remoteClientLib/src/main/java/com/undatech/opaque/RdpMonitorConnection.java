@@ -19,7 +19,7 @@ public class RdpMonitorConnection extends RfbConnectable {
     @Override public int framebufferHeight() { return delegate.framebufferHeight(); }
     @Override public String desktopName() { return delegate.desktopName(); }
     @Override public void requestUpdate(boolean incremental) { delegate.requestUpdate(incremental); }
-    @Override public void requestResolution(int x, int y) { }
+    @Override public void requestResolution(int x, int y) { delegate.requestResolution(x, y); }
     @Override public void writeClientCutText(String text) { delegate.writeClientCutText(text); }
     @Override public void setIsInNormalProtocol(boolean state) { delegate.setIsInNormalProtocol(state); }
     @Override public boolean isInNormalProtocol() { return delegate.isInNormalProtocol(); }
