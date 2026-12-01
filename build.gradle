@@ -12,12 +12,14 @@ buildscript {
 }
 
 allprojects {
-    plugins.withId('com.android.application') {
-        android {
-            packaging {
-                resources {
-                    // BC 1.86-family modules ship the same license; retain one copy.
-                    pickFirsts += ['META-INF/LICENSE.md']
+    ['com.android.application', 'com.android.library'].each { androidPlugin ->
+        plugins.withId(androidPlugin) {
+            android {
+                packaging {
+                    resources {
+                        // Bouncy Castle modules ship the same license in app and test APKs.
+                        pickFirsts += ['META-INF/LICENSE.md']
+                    }
                 }
             }
         }
