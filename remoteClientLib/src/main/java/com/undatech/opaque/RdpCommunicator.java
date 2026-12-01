@@ -542,9 +542,11 @@ public class RdpCommunicator extends RfbConnectable implements RdpKeyboardMapper
     }
 
     @Override
-    public void requestResolution(int x, int y) {
-        if (monitorCount == 1 && isInNormalProtocol && connection.isRequestingNewDisplayResolution()) {
-            LibFreeRDP.sendResizeEvent(session.getInstance(), x, y);
+    public synchronized void requestResolution(int x, int y) {
+        SessionState currentSession = session;
+        if (currentSession != null && !disconnectRequested && isInNormalProtocol &&
+                connection.isRequestingNewDisplayResolution()) {
+            LibFreeRDP.sendResizeEvent(currentSession.getInstance(), monitorCount, x, y);
         }
     }
 
