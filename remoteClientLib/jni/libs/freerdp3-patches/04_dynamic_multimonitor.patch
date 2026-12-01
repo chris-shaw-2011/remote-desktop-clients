@@ -1,0 +1,188 @@
+--- a/client/Android/Studio/freeRDPCore/src/main/cpp/android_disp.c
++++ b/client/Android/Studio/freeRDPCore/src/main/cpp/android_disp.c
+@@ -28,6 +28,17 @@
+ #include "android_disp.h"
+ 
+ #define TAG CLIENT_TAG("android.disp")
++#define ANDROID_MAX_MONITORS 16
++#define ANDROID_MAX_DESKTOP_WIDTH 32766
++
++static UINT android_disp_caps(DispClientContext* disp, UINT32 maxMonitors,
++                              UINT32 areaFactorA, UINT32 areaFactorB)
++{
++	androidContext* afc = disp->custom;
++	afc->dispMaxMonitors = maxMonitors;
++	afc->dispMaxMonitorArea = (UINT64)areaFactorA * areaFactorB;
++	return CHANNEL_RC_OK;
++}
+ 
+ BOOL android_disp_init(androidContext* afc, DispClientContext* disp)
+ {
+@@ -36,6 +47,7 @@
+ 
+ 	afc->disp = disp;
+ 	disp->custom = afc;
++	disp->DisplayControlCaps = android_disp_caps;
+ 
+ 	WLog_DBG(TAG, "disp channel connected");
+ 	return TRUE;
+@@ -47,11 +59,13 @@
+ 	WINPR_UNUSED(disp);
+ 
+ 	afc->disp = nullptr;
++	afc->dispMaxMonitors = 0;
++	afc->dispMaxMonitorArea = 0;
+ 	WLog_DBG(TAG, "disp channel disconnected");
+ 	return TRUE;
+ }
+ 
+-BOOL android_disp_send_monitor_layout(androidContext* afc, UINT32 width, UINT32 height)
++BOOL android_disp_send_monitor_layout(androidContext* afc, UINT32 count, UINT32 width, UINT32 height)
+ {
+ 	WINPR_ASSERT(afc);
+ 
+@@ -64,18 +78,40 @@
+ 
+ 	rdpSettings* settings = afc->common.context.settings;
+ 
+-	DISPLAY_CONTROL_MONITOR_LAYOUT layout = WINPR_C_ARRAY_INIT;
+-	layout.Flags = DISPLAY_CONTROL_MONITOR_PRIMARY;
+-	layout.Top = layout.Left = 0;
+-	layout.Width = width;
+-	layout.Height = height;
+-	layout.PhysicalWidth = 0;
+-	layout.PhysicalHeight = 0;
+-	layout.Orientation = freerdp_settings_get_uint16(settings, FreeRDP_DesktopOrientation);
+-	layout.DesktopScaleFactor = freerdp_settings_get_uint32(settings, FreeRDP_DesktopScaleFactor);
+-	layout.DeviceScaleFactor = freerdp_settings_get_uint32(settings, FreeRDP_DeviceScaleFactor);
++	const UINT32 maxMonitors = afc->dispMaxMonitors;
++	if (count == 0 || count > ANDROID_MAX_MONITORS || count > maxMonitors)
++	{
++		WLog_WARN(TAG, "Display control does not support %" PRIu32 " monitors", count);
++		return FALSE;
++	}
++
++	/* Normalize before computing monitor origins, so serialization cannot create gaps. */
++	const UINT32 maxWidth = MIN(DISPLAY_CONTROL_MAX_MONITOR_WIDTH,
++	                            ANDROID_MAX_DESKTOP_WIDTH / count);
++	width = MAX(DISPLAY_CONTROL_MIN_MONITOR_WIDTH, MIN(width, maxWidth)) & ~1U;
++	height = MAX(DISPLAY_CONTROL_MIN_MONITOR_HEIGHT,
++	             MIN(height, DISPLAY_CONTROL_MAX_MONITOR_HEIGHT));
++	const UINT64 area = (UINT64)width * height * count;
++	if ((area + maxMonitors - 1) / maxMonitors > afc->dispMaxMonitorArea)
++	{
++		WLog_WARN(TAG, "Requested monitor layout exceeds display control area");
++		return FALSE;
++	}
++
++	DISPLAY_CONTROL_MONITOR_LAYOUT layouts[ANDROID_MAX_MONITORS] = WINPR_C_ARRAY_INIT;
++	for (UINT32 i = 0; i < count; i++)
++	{
++		DISPLAY_CONTROL_MONITOR_LAYOUT* layout = &layouts[i];
++		layout->Flags = i == 0 ? DISPLAY_CONTROL_MONITOR_PRIMARY : 0;
++		layout->Left = (INT32)(i * width);
++		layout->Width = width;
++		layout->Height = height;
++		layout->Orientation = freerdp_settings_get_uint16(settings, FreeRDP_DesktopOrientation);
++		layout->DesktopScaleFactor = freerdp_settings_get_uint32(settings, FreeRDP_DesktopScaleFactor);
++		layout->DeviceScaleFactor = freerdp_settings_get_uint32(settings, FreeRDP_DeviceScaleFactor);
++	}
+ 
+-	UINT rc = disp->SendMonitorLayout(disp, 1, &layout);
++	UINT rc = disp->SendMonitorLayout(disp, count, layouts);
+ 	if (rc != CHANNEL_RC_OK)
+ 	{
+ 		WLog_ERR(TAG, "SendMonitorLayout failed: %" PRIu32, rc);
+--- a/client/Android/Studio/freeRDPCore/src/main/cpp/android_disp.h
++++ b/client/Android/Studio/freeRDPCore/src/main/cpp/android_disp.h
+@@ -27,7 +27,7 @@
+ 
+ FREERDP_LOCAL BOOL android_disp_init(androidContext* afc, DispClientContext* disp);
+ FREERDP_LOCAL BOOL android_disp_uninit(androidContext* afc, DispClientContext* disp);
+-FREERDP_LOCAL BOOL android_disp_send_monitor_layout(androidContext* afc, UINT32 width,
+-                                                    UINT32 height);
++FREERDP_LOCAL BOOL android_disp_send_monitor_layout(androidContext* afc, UINT32 count,
++                                                    UINT32 width, UINT32 height);
+ 
+ #endif /* FREERDP_CLIENT_ANDROID_DISP_H */
+--- a/client/Android/Studio/freeRDPCore/src/main/cpp/android_freerdp.c
++++ b/client/Android/Studio/freeRDPCore/src/main/cpp/android_freerdp.c
+@@ -1332,8 +1332,8 @@
+ }
+ 
+ JNIEXPORT jboolean JNICALL
+-Java_com_freerdp_freerdpcore_services_LibFreeRDP_freerdp_1send_1monitor_1layout(
+-    JNIEnv* env, jclass cls, jlong instance, jint width, jint height)
++Java_com_freerdp_freerdpcore_services_LibFreeRDP_freerdp_1send_1display_1layout(
++    JNIEnv* env, jclass cls, jlong instance, jint count, jint width, jint height)
+ {
+ 	WINPR_UNUSED(env);
+ 	WINPR_UNUSED(cls);
+@@ -1343,8 +1343,12 @@
+ 		return JNI_FALSE;
+ 
+ 	androidContext* afc = (androidContext*)inst->context;
+-	return android_disp_send_monitor_layout(afc, (UINT32)width, (UINT32)height) ? JNI_TRUE
+-	                                                                            : JNI_FALSE;
++	if (count < 1 || width < 1 || height < 1)
++		return JNI_FALSE;
++
++	return android_disp_send_monitor_layout(afc, (UINT32)count, (UINT32)width, (UINT32)height)
++	           ? JNI_TRUE
++	           : JNI_FALSE;
+ }
+ 
+ JNIEXPORT jstring JNICALL
+--- a/client/Android/Studio/freeRDPCore/src/main/cpp/android_freerdp.h
++++ b/client/Android/Studio/freeRDPCore/src/main/cpp/android_freerdp.h
+@@ -42,6 +42,8 @@
+ 	UINT32 clipboardCapabilities;
+ 
+ 	DispClientContext* disp;
++	UINT32 dispMaxMonitors;
++	UINT64 dispMaxMonitorArea;
+ 	RailClientContext* rail;
+ 	BOOL railExecSent;
+ 
+--- a/client/Android/Studio/freeRDPCore/src/main/java/com/freerdp/freerdpcore/services/LibFreeRDP.java
++++ b/client/Android/Studio/freeRDPCore/src/main/java/com/freerdp/freerdpcore/services/LibFreeRDP.java
+@@ -172,7 +172,7 @@
+ 	private static native boolean freerdp_send_clipboard_image_data(long inst, byte[] data,
+ 	                                                                String mimeType);
+ 
+-	private static native boolean freerdp_send_monitor_layout(long inst, int width, int height);
++	private static native boolean freerdp_send_display_layout(long inst, int count, int width, int height);
+ 
+ 	private static native String freerdp_get_last_error_string(long inst);
+ 
+@@ -331,7 +331,7 @@
+ 		args.add(String.format(java.util.Locale.US, "/size:%dx%d", screenSettings.getWidth(),
+ 		                       screenSettings.getHeight()));
+ 		if (screenSettings.getMonitorCount() > 1) args.add("/multimon");
+-		else if (screenSettings.isAutomatic()) args.add("/dynamic-resolution");
++		if (screenSettings.isAutomatic()) args.add("/dynamic-resolution");
+ 		args.add("/bpp:" + screenSettings.getColors());
+ 
+ 		if (screenSettings.isCustomScale())
+@@ -600,7 +600,11 @@
+ 	}
+ 
+ 	public static boolean sendResizeEvent(long inst, int width, int height) {
+-		return freerdp_send_monitor_layout(inst, width, height);
++		return sendResizeEvent(inst, 1, width, height);
++	}
++
++	public static boolean sendResizeEvent(long inst, int count, int width, int height) {
++		return freerdp_send_display_layout(inst, count, width, height);
+ 	}
+ 
+ 	public static void reportConnectionFailure(long inst) {
+@@ -626,7 +630,7 @@
+ 
+ 	public static boolean sendMonitorLayout(long inst, int width, int height)
+ 	{
+-		return freerdp_send_monitor_layout(inst, width, height);
++		return sendResizeEvent(inst, width, height);
+ 	}
+ 
+ 	private static void OnConnectionSuccess(long inst)
