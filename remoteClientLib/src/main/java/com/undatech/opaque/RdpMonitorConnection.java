@@ -15,18 +15,17 @@ public class RdpMonitorConnection extends RfbConnectable {
         remoteKeyboardState = delegate.remoteKeyboardState;
     }
 
-    @Override public int framebufferWidth() { return delegate.getMonitorWidth(); }
-    @Override public int framebufferHeight() { return delegate.framebufferHeight(); }
+    @Override public int framebufferWidth() { return delegate.getMonitor(monitorIndex).width(); }
+    @Override public int framebufferHeight() { return delegate.getMonitor(monitorIndex).height(); }
     @Override public String desktopName() { return delegate.desktopName(); }
     @Override public void requestUpdate(boolean incremental) { delegate.requestUpdate(incremental); }
-    @Override public void requestResolution(int x, int y) { }
+    @Override public void requestResolution(int x, int y) { delegate.requestMonitorLayout(); }
     @Override public void writeClientCutText(String text) { delegate.writeClientCutText(text); }
     @Override public void setIsInNormalProtocol(boolean state) { delegate.setIsInNormalProtocol(state); }
     @Override public boolean isInNormalProtocol() { return delegate.isInNormalProtocol(); }
     @Override public String getEncoding() { return delegate.getEncoding(); }
     @Override public void writePointerEvent(int x, int y, int metaState, int pointerMask, boolean relative) {
-        delegate.writePointerEvent(x + RdpMonitorLayout.monitorOriginX(monitorIndex, delegate.getMonitorWidth()),
-                y, metaState, pointerMask, relative);
+        delegate.writeMonitorPointerEvent(monitorIndex, x, y, metaState, pointerMask, relative);
     }
     @Override public void writeKeyEvent(int key, int metaState, boolean down) { delegate.writeKeyEvent(key, metaState, down); }
     @Override public void writeSetPixelFormat(int bitsPerPixel, int depth, boolean bigEndian,

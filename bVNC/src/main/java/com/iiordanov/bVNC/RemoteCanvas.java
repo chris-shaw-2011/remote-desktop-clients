@@ -143,7 +143,7 @@ public class RemoteCanvas extends AppCompatImageView implements Viewable {
     private final Runnable resolutionResizeRequester = () -> {
         if (drawableReallocatedListener == null || connection == null ||
                 !drawableReallocatedListener.isInNormalProtocol() ||
-                !connection.isRequestingNewDisplayResolution() || connection.getRdpMonitorCount() > 1) {
+                !connection.isRequestingNewDisplayResolution() || getWidth() <= 0 || getHeight() <= 0) {
             return;
         }
         try {

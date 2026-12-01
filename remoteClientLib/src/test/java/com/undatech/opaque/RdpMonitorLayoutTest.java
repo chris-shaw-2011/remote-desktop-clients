@@ -2,6 +2,8 @@ package com.undatech.opaque;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
 
@@ -14,21 +16,28 @@ public class RdpMonitorLayoutTest {
     }
 
     @Test
-    public void intersectsUpdateAcrossMonitorBoundary() {
-        RdpMonitorLayout.Region first = RdpMonitorLayout.intersect(900, 10, 300, 40, 0, 1000);
-        RdpMonitorLayout.Region second = RdpMonitorLayout.intersect(900, 10, 300, 40, 1, 1000);
+    public void clipsUpdatesToEachUnequalMonitor() {
+        RdpMonitorLayout.Monitor[] monitors = RdpMonitorLayout.fromServer(
+                new int[] {1600, 0, 856, 900, 0, 0, 1600, 1000}, 2);
+        RdpMonitorLayout.Region first = monitors[0].intersect(1500, 880, 300, 40);
+        RdpMonitorLayout.Region second = monitors[1].intersect(1500, 880, 300, 40);
 
-        assertEquals(900, first.sourceX);
-        assertEquals(900, first.destinationX);
+        assertEquals(1500, first.sourceX);
+        assertEquals(1500, first.destinationX);
         assertEquals(100, first.width);
-        assertEquals(1000, second.sourceX);
+        assertEquals(40, first.height);
+        assertEquals(1600, second.sourceX);
         assertEquals(0, second.destinationX);
         assertEquals(200, second.width);
-        assertNull(RdpMonitorLayout.intersect(900, 10, 300, 40, 2, 1000));
+        assertEquals(20, second.height);
+        assertNull(monitors[1].intersect(1500, 900, 300, 40));
+        assertTrue(RdpMonitorLayout.matchesDesktop(monitors, 2456, 1000));
+        assertFalse(RdpMonitorLayout.matchesDesktop(monitors, 2456, 900));
     }
 
     @Test
-    public void offsetsPointerCoordinatesByMonitorOrigin() {
-        assertEquals(2123, RdpMonitorLayout.monitorOriginX(2, 1000) + 123);
+    public void rejectsMissingOrOverlappingHostMonitors() {
+        assertNull(RdpMonitorLayout.fromServer(new int[] {0, 0, 1600, 900}, 2));
+        assertNull(RdpMonitorLayout.fromServer(new int[] {0, 0, 1600, 900, 900, 0, 856, 900}, 2));
     }
 }

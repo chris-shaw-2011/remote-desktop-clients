@@ -6,13 +6,16 @@ import static org.mockito.Mockito.when;
 
 import android.app.Activity;
 import android.graphics.Bitmap;
+import android.widget.ImageView.ScaleType;
+
+import com.iiordanov.bVNC.input.TouchInputHandler;
+import com.undatech.opaque.Connection;
+import com.undatech.opaque.RemoteClientLibConstants;
 
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
-import com.undatech.opaque.Connection;
-import com.undatech.opaque.RemoteClientLibConstants;
 
 import java.lang.reflect.Method;
 
@@ -69,6 +72,36 @@ public class RemoteCanvasTest {
 
         assertEquals(1600, canvas.getRemoteWidth(2208, 2064));
         assertEquals(900, canvas.getRemoteHeight(2208, 2064));
+    }
+
+    @Test
+    public void resizingOnePanelKeepsTheOtherPanelsPointerScale() {
+        Activity context = Robolectric.buildActivity(Activity.class).setup().get();
+        RemoteCanvas first = new TestRemoteCanvas(context);
+        RemoteCanvas second = new TestRemoteCanvas(context);
+        RemoteCanvasActivity firstPanel = mockPanel(first);
+        RemoteCanvasActivity secondPanel = mockPanel(second);
+
+        first.layout(0, 0, 800, 450);
+        second.layout(0, 0, 800, 450);
+        AbstractScaling.createByScaleType(ScaleType.MATRIX).setScaleTypeForActivity(firstPanel);
+        AbstractScaling.createByScaleType(ScaleType.MATRIX).setScaleTypeForActivity(secondPanel);
+
+        second.layout(0, 0, 400, 225);
+        AbstractScaling.createByScaleType(ScaleType.MATRIX).setScaleTypeForActivity(secondPanel);
+
+        assertEquals(1f, first.getZoomFactor(), 0f);
+        assertEquals(0.5f, second.getZoomFactor(), 0f);
+    }
+
+    private static RemoteCanvasActivity mockPanel(RemoteCanvas canvas) {
+        canvas.myDrawable = new UltraCompactBitmapData(800, 450, canvas, true);
+        RemoteCanvasActivity panel = mock(RemoteCanvasActivity.class);
+        when(panel.getCanvas()).thenReturn(canvas);
+        Connection connection = mock(Connection.class);
+        when(panel.getConnection()).thenReturn(connection);
+        panel.touchInputHandler = mock(TouchInputHandler.class);
+        return panel;
     }
 
     private static class TestRemoteCanvas extends RemoteCanvas {

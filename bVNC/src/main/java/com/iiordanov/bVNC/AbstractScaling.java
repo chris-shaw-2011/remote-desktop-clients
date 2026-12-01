@@ -30,9 +30,6 @@ import com.undatech.remoteClientUi.R;
  * A scaling mode for the VncCanvas; based on ImageView.ScaleType
  */
 public abstract class AbstractScaling {
-    private static final int scaleModeIds[] = {R.id.itemFitToScreen, R.id.itemOneToOne, R.id.itemZoomable};
-
-    private static AbstractScaling[] scalings;
     protected ImageView.ScaleType scaleType;
     private int id;
 
@@ -41,34 +38,27 @@ public abstract class AbstractScaling {
         this.scaleType = scaleType;
     }
 
-    static AbstractScaling getById(int id) {
-        if (scalings == null) {
-            scalings = new AbstractScaling[scaleModeIds.length];
+    // Scaling modes hold the zoom and image offsets of a single canvas.
+    static AbstractScaling createById(int id) {
+        if (id == R.id.itemFitToScreen) {
+            return new FitToScreenScaling();
         }
-        for (int i = 0; i < scaleModeIds.length; ++i) {
-            if (scaleModeIds[i] == id) {
-                if (scalings[i] == null) {
-                    if (id == R.id.itemFitToScreen) {
-                        scalings[i] = new FitToScreenScaling();
-                    } else if (id == R.id.itemOneToOne) {
-                        scalings[i] = new OneToOneScaling();
-                    } else if (id == R.id.itemZoomable) {
-                        scalings[i] = new ZoomScaling();
-                    }
-                }
-                return scalings[i];
-            }
+        if (id == R.id.itemOneToOne) {
+            return new OneToOneScaling();
+        }
+        if (id == R.id.itemZoomable) {
+            return new ZoomScaling();
         }
         throw new IllegalArgumentException("Unknown scaling id " + id);
     }
 
-    static AbstractScaling getByScaleType(ImageView.ScaleType scaleType) {
-        for (int i : scaleModeIds) {
-            AbstractScaling s = getById(i);
-            if (s.scaleType == scaleType)
-                return s;
-        }
-        throw new IllegalArgumentException("Unsupported scale type: " + scaleType.toString());
+    static AbstractScaling createByScaleType(ImageView.ScaleType scaleType) {
+        return switch (scaleType) {
+            case FIT_CENTER -> new FitToScreenScaling();
+            case CENTER -> new OneToOneScaling();
+            case MATRIX -> new ZoomScaling();
+            default -> throw new IllegalArgumentException("Unsupported scale type: " + scaleType);
+        };
     }
 
     /**

@@ -896,7 +896,7 @@ public class RemoteCanvasActivity extends NormalizedScrollActivity implements
     void setModes() {
         Log.d(TAG, "setModes");
         setInputHandler(getInputHandlerByName(connection.getInputMode()));
-        AbstractScaling.getByScaleType(connection.getScaleMode()).setScaleTypeForActivity(this);
+        AbstractScaling.createByScaleType(connection.getScaleMode()).setScaleTypeForActivity(this);
         initializeExtraKeysView();
         try {
             COLORMODEL cm = COLORMODEL.valueOf(connection.getColorModel());
@@ -1145,7 +1145,7 @@ public class RemoteCanvasActivity extends NormalizedScrollActivity implements
                     item.setEnabled(true);
                 }
 
-                AbstractScaling scaling = AbstractScaling.getById(item.getItemId());
+                AbstractScaling scaling = AbstractScaling.createById(item.getItemId());
                 if (scaling.scaleType == connection.getScaleMode()) {
                     item.setChecked(true);
                 }
@@ -1253,7 +1253,7 @@ public class RemoteCanvasActivity extends NormalizedScrollActivity implements
             return true;
             // Following sets one of the scaling options
         } else if (itemId == R.id.itemZoomable || itemId == R.id.itemOneToOne || itemId == R.id.itemFitToScreen) {
-            AbstractScaling.getById(item.getItemId()).setScaleTypeForActivity(this);
+            AbstractScaling.createById(item.getItemId()).setScaleTypeForActivity(this);
             item.setChecked(true);
             showPanningState(false);
             return true;
