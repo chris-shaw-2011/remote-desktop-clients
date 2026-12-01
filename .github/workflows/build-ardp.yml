@@ -4,6 +4,21 @@ on:
   push:
     branches:
       - master
+    paths:
+      - 'aRDP-app/**'
+      - 'bVNC/**'
+      - 'common/**'
+      - 'freerdp-client/**'
+      - 'pubkeyGenerator/**'
+      - 'remoteClientLib/**'
+      - 'build.gradle'
+      - 'settings.gradle'
+      - 'gradle.properties'
+      - 'gradle/**'
+      - 'gradlew'
+      - 'download-prebuilt-dependencies.sh'
+      - '.github/actions/prepare-ardp/**'
+      - '.github/workflows/build-ardp.yml'
   workflow_dispatch:
   workflow_call:
     inputs:
@@ -96,9 +111,9 @@ jobs:
         id: android-sdk
         uses: ./.github/actions/prepare-ardp
 
-      - name: Build aRDP release APKs
+      - name: Build the aRDP ARM64 release APK
         shell: bash
-        run: ./gradlew --no-daemon --stacktrace :aRDP-app:assembleRelease
+        run: ./gradlew --no-daemon --stacktrace -PardpOnly :aRDP-app:assembleRelease
 
       - name: Locate and validate unsigned ARM64 APK
         id: unsigned
