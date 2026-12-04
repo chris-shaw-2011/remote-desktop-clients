@@ -10,7 +10,7 @@ import android.util.Log
 import com.undatech.opaque.RemoteClientLibConstants
 
 class UsbDeviceManager(val context: Context, val usbEnabled: Boolean) {
-    private val TAG: String = this::javaClass.name
+    private val TAG: String = javaClass.name
     var mUsbManager: UsbManager = context.getSystemService(Context.USB_SERVICE) as UsbManager
     var requested: HashMap<UsbDevice, Pair<Boolean, Int>> = HashMap<UsbDevice, Pair<Boolean, Int>>()
 
@@ -45,7 +45,7 @@ class UsbDeviceManager(val context: Context, val usbEnabled: Boolean) {
 
     @Synchronized
     fun removeRequested(device: UsbDevice) {
-        val temp = requested.clone() as HashMap<UsbDevice, Pair<Boolean, Int>>
+        val temp = HashMap(requested)
         temp.remove(device)
         requested = temp
     }
