@@ -33,6 +33,7 @@ import com.iiordanov.bVNC.Constants
 import com.iiordanov.bVNC.RemoteCanvasActivity
 import com.undatech.opaque.input.InputConstants
 import com.undatech.opaque.util.GeneralUtils
+import java.util.function.IntConsumer
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
@@ -42,7 +43,7 @@ class RemoteClientsInputListener(
     private val keyInputHandler: KeyInputHandler?,
     private val pointerInputHandler: PointerInputHandler?,
     private val touchInputHandler: TouchInputHandler?,
-    val resetOnScreenKeys: (input: Int) -> Int,
+    private val resetOnScreenKeys: IntConsumer,
     private val useDpadAsArrows: Boolean,
 ) : View.OnKeyListener {
     private val tag: String = "RmtClientsInputListener"
@@ -66,7 +67,7 @@ class RemoteClientsInputListener(
             } else if (evt.action == KeyEvent.ACTION_UP) {
                 consumed = keyInputHandler?.onKeyUpEvent(keyCode, evt)
             }
-            resetOnScreenKeys(keyCode)
+            resetOnScreenKeys.accept(keyCode)
         } catch (e: NullPointerException) {
             Log.e(tag, "NullPointerException ignored")
         }
