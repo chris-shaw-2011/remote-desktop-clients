@@ -809,17 +809,16 @@ public class RemoteCanvasActivity extends NormalizedScrollActivity implements
     /**
      * Resets the state of the on-screen special buttons.
      */
-    private int resetOnScreenKeys(int keyCode) {
+    private void resetOnScreenKeys(int keyCode) {
         switch (keyCode) {
             case KeyEvent.KEYCODE_SHIFT_LEFT:
             case KeyEvent.KEYCODE_SHIFT_RIGHT:
-                return keyCode;
+                return;
         }
         ExtraKeysView extraKeysView = extraKeysPagerAdapter != null ? extraKeysPagerAdapter.getExtraKeysView() : null;
         if (extraKeysView != null) {
             extraKeysView.resetSpecialButtons();
         }
-        return keyCode;
     }
 
     /**
