@@ -264,17 +264,14 @@
  #include <freerdp/client/rail.h>
  
  #include "android_event.h"
-@@ -41,7 +42,10 @@
- 	CliprdrClientContext* cliprdr;
- 	UINT32 clipboardCapabilities;
+@@ -47,4 +48,7 @@
  
-+	pcRdpgfxResetGraphics resetGraphics;
  	DispClientContext* disp;
++	pcRdpgfxResetGraphics resetGraphics;
 +	UINT32 dispMaxMonitors;
 +	UINT64 dispMaxMonitorArea;
  	RailClientContext* rail;
  	BOOL railExecSent;
- 
 --- a/client/Android/Studio/freeRDPCore/src/main/java/com/freerdp/freerdpcore/services/LibFreeRDP.java
 +++ b/client/Android/Studio/freeRDPCore/src/main/java/com/freerdp/freerdpcore/services/LibFreeRDP.java
 @@ -187,7 +187,7 @@
@@ -340,14 +337,12 @@
  	private static void OnGraphicsResize(long inst, int width, int height, int bpp)
  	{
  		SessionState s = GlobalApp.getSession(inst);
-@@ -977,6 +997,10 @@
- 
- 		void OnGraphicsResize(int width, int height, int bpp);
+@@ -1014,4 +1034,8 @@
+ 		void OnGraphicsUpdate(int x, int y, int width, int height);
  
 +		default void OnMonitorLayout(int[] rectangles) {}
 +
 +		default void OnDisplayControlReady() {}
 +
- 		void OnRemoteClipboardChanged(String data);
+ 		void OnGraphicsResize(int width, int height, int bpp);
  
- 		default void OnRemoteClipboardImageChanged(byte[] data) {}
