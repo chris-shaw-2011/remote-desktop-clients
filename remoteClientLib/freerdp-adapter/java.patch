@@ -261,7 +261,12 @@ index 575ce62..254c224 100644
 -		boolean OnExperimentalFeature(int feature);
 +		default boolean OnExperimentalFeature(int feature) { return false; }
  
-@@ -959,21 +981,21 @@ public class LibFreeRDP
+@@ -977,23 +999,25 @@ public class LibFreeRDP
+ 
+-		void OnRemoteClipboardHtmlChanged(String text, String html);
++		default void OnRemoteClipboardHtmlChanged(String text, String html) {
++			OnRemoteClipboardChanged(text);
++		}
  
 -		void OnRemoteClipboardImageChanged(byte[] data);
 +		default void OnRemoteClipboardImageChanged(byte[] data) {}
