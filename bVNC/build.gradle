@@ -55,7 +55,7 @@ dependencies {
     implementation "androidx.sqlite:sqlite-ktx:2.7.1"
     implementation group: 'org.yaml', name: 'snakeyaml', version: '2.7'
     implementation 'org.apache.httpcomponents:httpcore:4.4.16'
-    implementation "com.github.luben:zstd-jni:1.6.0-1@aar"
+    implementation "com.github.luben:zstd-jni:1.6.0-2@aar"
     implementation "androidx.core:core-ktx:1.19.1"
     implementation "org.jetbrains.kotlin:kotlin-stdlib-jdk7:2.5.0"
 
