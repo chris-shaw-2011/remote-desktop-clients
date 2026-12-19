@@ -70,9 +70,9 @@ public class MetaKeyDialogIdOverThousandTest {
     }
 
     private void queryReturnsRow(String field, long id, boolean orderByDescending) {
-        net.sqlcipher.database.SQLiteDatabase db = mock(net.sqlcipher.database.SQLiteDatabase.class);
+        net.zetetic.database.sqlcipher.SQLiteDatabase db = mock(net.zetetic.database.sqlcipher.SQLiteDatabase.class);
         when(db.rawQuery(anyString(), any(String[].class)))
-                .thenReturn(mock(net.sqlcipher.Cursor.class));
+                .thenReturn(mock(Cursor.class));
 
         MetaKeyDialog.populateKeysInListWhereFieldMatchesValue(
                 db, new ArrayList<>(), field, id, orderByDescending);
