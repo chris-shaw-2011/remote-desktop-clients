@@ -67,7 +67,7 @@ dependencies {
 
     // Align transitive UI components without adding modules that are not in use.
     constraints {
-        ['activity', 'activity-ktx'].each { implementation "androidx.activity:$it:1.13.0" }
+        ['activity', 'activity-ktx'].each { implementation "androidx.activity:$it:1.13.1" }
         ['fragment', 'fragment-ktx'].each { implementation "androidx.fragment:$it:1.9.2" }
         ['lifecycle-common', 'lifecycle-livedata', 'lifecycle-livedata-core',
          'lifecycle-livedata-core-ktx', 'lifecycle-process', 'lifecycle-runtime',
