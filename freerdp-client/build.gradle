@@ -7,6 +7,7 @@ def generatedResources = layout.buildDirectory.dir('generated/upstreamResources'
 def prepareUpstreamJava = tasks.register('prepareUpstreamJava', Sync) {
     from("${upstreamCore}/java") {
         include 'com/freerdp/freerdpcore/domain/BookmarkBase.java'
+        include 'com/freerdp/freerdpcore/domain/BookmarkEditStore.java'
         include 'com/freerdp/freerdpcore/application/SessionState.java'
         include 'com/freerdp/freerdpcore/services/LibFreeRDP.java'
     }
@@ -38,5 +39,6 @@ tasks.named('preBuild').configure { dependsOn prepareUpstreamJava, prepareUpstre
 dependencies {
     implementation 'androidx.appcompat:appcompat:1.8.0'
     implementation 'androidx.core:core:1.20.0'
+    implementation 'androidx.preference:preference:1.2.1'
     testImplementation 'junit:junit:4.13.2'
 }
