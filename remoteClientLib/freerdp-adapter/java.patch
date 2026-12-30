@@ -50,14 +50,12 @@ index eeb56a9..271576a 100644
  	}
  
  	public BookmarkBase()
-@@ -303,6 +309,7 @@ public class BookmarkBase implements Parcelable, Cloneable
- 		ParcelCompat.writeBoolean(out, enableGatewaySettings);
+@@ -304,4 +310,5 @@ public class BookmarkBase implements Parcelable, Cloneable
  		out.writeParcelable(gatewaySettings, flags);
  		ParcelCompat.writeBoolean(out, directConnect);
 +		out.writeString(rdpFileName);
  	}
  
- 	// write to shared preferences
 @@ -448,6 +455,9 @@ public class BookmarkBase implements Parcelable, Cloneable
  		private boolean remotefx = true;
  		private boolean gfx = true;
